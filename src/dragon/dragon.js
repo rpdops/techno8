@@ -1,5 +1,5 @@
 // THE DRAGON. See CONTRACT.md for what the site may ask of it.
-// One skinned mesh (plus its ink line, the light trail and the sparks). spine.js decides where the body lies, this file hangs the
+// One skinned mesh (plus its ink line and the sparks). spine.js decides where the body lies, this file hangs the
 // head, the limbs, the pearl wheel and the tail on it every frame.
 import * as THREE from 'three';
 import { inkMaterial } from '../look/ink.js';
@@ -8,7 +8,7 @@ import { bodySheet } from './paint.js';
 import { buildHead, JAW, EYE_C, EYE_T, BROW_C, WHISK, WN, WL, GRIP } from './head.js';
 import { buildBody, buildPearl, rBike, rCoil, SEAT } from './body.js';
 import { shape, joints, smooth, WHEEL, FRONT, TURNS, TOTAL } from './spine.js';
-import { makeTrail, makeSparks } from './trail.js';
+import { makeSparks } from './sparks.js';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), mix = (a, b, t) => a + (b - a) * t, clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 const FWHEEL = { z: -1.3, y: .475, R: .47 }, SH = .72, HIP = 1.98, UP = V(0, 1, 0), HS = .9;                              // HS: the head stays smaller than the chest
 
@@ -33,8 +33,7 @@ export function createDragon({ quality = 'high' } = {}) {
   const hullMat = inkMaterial({ color: '#07060c', hull: .014, side: THREE.BackSide });
   const mk = (g, m) => { const o = new THREE.SkinnedMesh(g, m); o.bind(skeleton, I); o.frustumCulled = false; rig.add(o); return o; };
   const body = mk(B.geometry(), mat), hull = mk(B.hullGeometry(), hullMat); body.name = 'body'; hull.name = 'ink';
-  const hot0 = 13 + 22, trail = makeTrail(skeleton, D, hot0, bones, SP, rBike, low); rig.add(trail);
-  const sparks = makeSparks(low ? 40 : 90); rig.add(sparks);
+    const sparks = makeSparks(low ? 40 : 90); rig.add(sparks);
   const tris = body.geometry.attributes.position.count / 3, hullTris = hull.geometry.attributes.position.count / 3;
   // ------------------------------------------------------------------ anchors
   const anchors = {}, at = (k, parent, p) => { const o = new THREE.Object3D(); if (p) o.position.copy(p); parent.add(o); return (anchors[k] = o); };
@@ -47,7 +46,7 @@ export function createDragon({ quality = 'high' } = {}) {
   const pose = { coil: 0, speed: 0, slide: 0, lean: 0, steer: 0, jaw: 0, judge: 0 };
   const P = D.map(() => V()), U = D.map(() => V()), X = V(), Y = V(), Z = V(), m = new THREE.Matrix4(), q = new THREE.Quaternion(), q2 = new THREE.Quaternion(), e = new THREE.Euler(0, 0, 0, 'YXZ');
   const a1 = V(), a2 = V(), a3 = V(), a4 = V(), a5 = V(), lookL = V(), piv = V(), inW = new THREE.Matrix4();
-  const S = { yaw: 0, pitch: 0, px: 0, py: 0, spin: 0, sway: 0, ps: 0 }, hist = [], last = V(1e9), wk = WHISK.map(() => Array.from({ length: WN }, () => V())); let started = false;
+  const S = { yaw: 0, pitch: 0, px: 0, py: 0, spin: 0, sway: 0, ps: 0 }, wk = WHISK.map(() => Array.from({ length: WN }, () => V())); let started = false;
   const frame = (i, fo) => { const a = P[Math.max(i - 1, 0)], c = P[Math.min(i + 1, P.length - 1)]; fo.z.subVectors(c, a).normalize(); fo.x.crossVectors(U[i], fo.z).normalize(); fo.y.crossVectors(fo.z, fo.x); return fo; };
   const fr = { x: V(), y: V(), z: V() }, fs = { x: V(), y: V(), z: V(), p: V() }, fh = { x: V(), y: V(), z: V(), p: V() };
   const along = (d, f) => { let i = 0; while (i < D.length - 2 && D[i + 1] < d) i++; const t = (d - D[i]) / (D[i + 1] - D[i]); frame(i, f); a1.copy(f.x); a2.copy(f.y); a3.copy(f.z); frame(i + 1, f); f.x.lerp(a1, 1 - t); f.y.lerp(a2, 1 - t); f.z.lerp(a3, 1 - t); f.p.lerpVectors(P[i], P[i + 1], t); return f; };
@@ -79,16 +78,11 @@ export function createDragon({ quality = 'high' } = {}) {
     S.yaw += (want - S.yaw) * k * .7; S.pitch += (clamp(pitch * .6, -.35, .3) * Math.max(ju, smooth(.8, 1, c)) - S.pitch) * k * .7;
     const ny = S.yaw - p.steer * .35 * ride - sl * .3 * (1 - ju), B0 = 5; piv.copy(P[B0]);
     for (let i = 0; i < B0; i++) { const w = Math.pow(1 - D[i] / D[B0], .7) * .62 * ny; q.setFromAxisAngle(frame(B0, fh).y, w); P[i].sub(piv).applyQuaternion(q).add(piv); U[i].applyQuaternion(q); }
-    // ---- the tail as light: its free end follows the road already travelled
-    const hot = smooth(.42, .95, sp), cw = smooth(.05, .6, c);
-    { const W = D.length - 8, base = P[W]; object.getWorldPosition(a4); if (last.distanceTo(a4) > 8) hist.length = 0; if (!hist.length || last.distanceTo(a4) > .5) { hist.unshift(a4.clone()); if (hist.length > 26) hist.pop(); last.copy(a4); }
-      if (hot > 0 || ride > .5) for (let i = W + 1; i < D.length; i++) { const f = (i - W) / (D.length - 1 - W), L = f * (.0 + hot * 8.5), sway = Math.sin(t * 9 - f * 5) * .05 * f * hot;
-        a1.set(0, 0, 0); let used = 0; if (look !== undefined && hist.length > 2 && hot > 0) { const need = L + 1.3; let acc = 0, pr = a4; for (const hp of hist) { const s = pr.distanceTo(hp); if (acc + s >= need) { a2.copy(pr).lerp(hp, (need - acc) / (s || 1)); used = 1; break; } acc += s; pr = hp; }
-            if (used) { a2.applyMatrix4(inW.multiplyMatrices(object.matrixWorld, rig.matrix).invert()); a1.set(a2.x, 0, 0); } }
-        const wag = (1 - hot) * ride * Math.sin(t * 2.2 - f * 2) * .14 * f * f + Math.sin(S.ps * Math.PI * .5) * f * f * .9 * (1 - hot * .5);
-        P[i].x += a1.x * f + sway + wag + p.steer * hot * f * f * 1.5; P[i].z += L; P[i].y = mix(P[i].y, base.y + .05 * f, hot); } }
+    // ---- the free end of the tail wags when it is still, and streams out behind when it is fast
+    { const W = D.length - 8; if (ride > .5) for (let i = W + 1; i < D.length; i++) { const f = (i - W) / (D.length - 1 - W); P[i].x += (1 - sp * .6) * ride * Math.sin(t * (2.2 + sp * 9) - f * (2 + sp * 2)) * (.14 - sp * .05) * f * f + Math.sin(S.ps * Math.PI * .5) * f * f * .9 + p.steer * sp * f * f * .4; P[i].z += sp * f * .22; P[i].y -= sp * f * f * .10; } }
+    const cw = smooth(.05, .6, c);
     // ---- spine joints
-    for (let i = 0; i < D.length; i++) { frame(i, fr); const o = bones[SP[i]], s = mix(1, rCoil(D[i]) / rBike(D[i]), cw) * (1 + (i > 2 && i < 12 ? br * .008 : 0)) * (i >= hot0 ? mix(1, mix(.8, .32, smooth(hot0, D.length - 6, i)), hot) : 1); o.position.copy(P[i]); basis(o, fr.x, fr.y, fr.z); o.scale.set(s, s, 1); }
+    for (let i = 0; i < D.length; i++) { frame(i, fr); const o = bones[SP[i]], s = mix(1, rCoil(D[i]) / rBike(D[i]), cw) * (1 + (i > 2 && i < 12 ? br * .008 : 0)); o.position.copy(P[i]); basis(o, fr.x, fr.y, fr.z); o.scale.set(s, s, 1); }
     // head
     { frame(0, fr); const o = bones[head]; basis(o, fr.x, fr.y, fr.z); o.position.copy(P[0]); o.scale.setScalar(HS); e.set(S.pitch * .8 + sp * -.1 + ju * .04 - .06 * ride + p.jaw * .12, ny * .38, ju * .2 * Math.sign(S.yaw || 1) * Math.min(1, Math.abs(S.yaw)) + p.steer * -.1 + Math.sin(t * .9) * .015); o.quaternion.multiply(q.setFromEuler(e));
       if (ab > 0) { e.set(-.08 + S.pitch * .5, Math.PI + S.yaw, 0); o.quaternion.slerp(q.setFromEuler(e), ab * .75); }                              // on the mark: face to face with the visitor
@@ -126,12 +120,11 @@ export function createDragon({ quality = 'high' } = {}) {
         const down = Math.max(ju * (1 - sl), sl * (s < 0 ? 1 : 0)); if (down > 0) { a1.set(s * mix(.5, .72, sl), .075, mix(.78, 1.0, sl)); if (sl) a1.y = .07 + Math.tan(.36 * sl) * Math.abs(a1.x) - .03; tgt.lerp(a1, down); aim.lerp(a2.set(s * .35, -.08, -1), down); palm.lerp(a3.set(0, -1, 0), down).normalize(); pole.lerp(a4.set(s * .75, .55, -1), down); curl = mix(curl, .15, down); }
         limb(L, curl); } }
 
-    // ---- heat and sparks
-    trail.visible = hot > .002; trail.material.uniforms.uHot.value = hot; trail.material.uniforms.uTime.value = t;
-    const so = sparks.material.uniforms; sparks.visible = sl > .08 && (p.sparks ?? 1) > 0; if (sparks.visible) { so.uT.value = t; so.uOn.value = smooth(.08, .5, sl) * (p.sparks ?? 1); so.uO.value[0].copy(bones[limbs[1].b.hand].position); so.uO.value[1].copy(bones[limbs[3].b.hand].position); so.uO.value[2].set(.1, .02, WHEEL.z); so.uDir.value.set(-.95, .1, .25); }
+    // ---- sparks: off both tyres when it is fast, off the claws as well when it skids
+    const so = sparks.material.uniforms, fast = smooth(.18, .7, sp) * (1 - sl), on = Math.max(smooth(.08, .5, sl), fast) * (p.sparks ?? 1); sparks.visible = on > .01; if (sparks.visible) { so.uT.value = t; so.uOn.value = on; if (sl > fast) { so.uO.value[0].copy(bones[limbs[1].b.hand].position); so.uO.value[1].copy(bones[limbs[3].b.hand].position); so.uO.value[2].set(.1, .02, WHEEL.z); so.uDir.value.set(-.95, .1, .25); } else { so.uO.value[0].set(0, .02, FWHEEL.z); so.uO.value[1].set(0, .02, WHEEL.z); so.uO.value[2].set(0, .02, WHEEL.z); so.uDir.value.set(0, .12, 1.3); } }
     started = true;
   }
   update(0, 0, null); started = false;
-  return { object, pose, anchors, update, size: { wheelbase: WHEEL.z - FWHEEL.z, length: 4.5, height: 1.75, wheelRadius: FWHEEL.R }, stats: { tris, hullTris, trail: trail.geometry.index.count / 3, bones: bones.length },
-    dispose() { for (const o of [body, hull, trail, sparks]) { o.geometry.dispose(); o.material.dispose(); } sheet.dispose(); skeleton.dispose(); object.removeFromParent(); } };
+  return { object, pose, anchors, update, size: { wheelbase: WHEEL.z - FWHEEL.z, length: 4.5, height: 1.75, wheelRadius: FWHEEL.R }, stats: { tris, hullTris, bones: bones.length },
+    dispose() { for (const o of [body, hull, sparks]) { o.geometry.dispose(); o.material.dispose(); } sheet.dispose(); skeleton.dispose(); object.removeFromParent(); } };
 }

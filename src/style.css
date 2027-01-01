@@ -3,8 +3,7 @@
 html { background:var(--night); color:var(--bone); color-scheme:dark; font:400 clamp(1rem,.95rem + .25vw,1.16rem)/1.5 "Archivo Variable",system-ui,sans-serif; scrollbar-width:none; -webkit-text-size-adjust:100%; }
 html::-webkit-scrollbar { display:none; }
 body { overflow-x:clip; -webkit-tap-highlight-color:transparent; }
-#view,#film { position:fixed; inset:0; width:100%; height:100dvh; display:block; touch-action:pan-y; }
-#film { visibility:hidden; } .film #film { visibility:visible; } .film #view { visibility:hidden; }
+#view { position:fixed; inset:0; width:100%; height:100dvh; display:block; touch-action:pan-y; }
 a { color:inherit; } button,input { font:inherit; color:inherit; }
 :focus-visible { outline:2px solid var(--bone); outline-offset:3px; }
 

@@ -30,10 +30,15 @@ function meeting(a, t, dt, C) {
   spot(C.key, '#a8c6ff', 1500, [6.5, 9, 15], [0, 3.4, 2], .62); spot(C.rim, '#ff5a2a', 900, [-7, 7, -8], [0, 4, 0], .7); C.glow.position.set(0, 2.5, -2.2); C.glow.color.set('#ff3a1c'); C.glow.intensity = 24; C.glow.distance = 16; C.fill.intensity = .3; C.S.environmentIntensity = .5;
   P.focus = eye.distanceTo(tmp.set(.3, 1.2, 8)) * mix(1, 2.2, ss(.35, .8, a)); P.blur = 1.0; P.expo = 1.05; P.rayAmt = .03; P.rayCol.setRGB(1, .4, .2); C.sun.set(0, 4, -3); C.street(-1, 1.1, 1.3); C.hazeCol([.20, .06, .06], [.42, .10, .07], [.8, .2, .1], .75);
 }
+/** The glove on the right-hand grip, open (0) to shut (1). Gives back a way to place things relative to the head. */
+export function holdGrip(C, c) {
+  const d = C.d, B = d.film.bones[51], h = (x, y, z, o) => o.set(x, y, z).applyMatrix4(B.matrixWorld), G = C.glove; G.object.visible = true; G.close(c); tmp.set(.406, .202, .41); const ax = V(.03, -.05, .28).normalize(), Y = V(.55, .83, 0), Z = V().crossVectors(ax, Y).normalize(); Y.crossVectors(Z, ax); G.object.matrix.makeBasis(ax, Y, Z); G.object.quaternion.setFromRotationMatrix(G.object.matrix); G.object.position.copy(tmp).addScaledVector(Y, .012 + .07 * (1 - c)).addScaledVector(Z, .05 * (1 - c)); G.object.scale.setScalar(1.16); G.object.position.applyMatrix4(B.matrixWorld); G.object.quaternion.premultiply(B.quaternion);
+  return h;
+}
 // 4. A hand closes.
 function grip(a, t, dt, C) {
-  const { d, F, P, eye, at, cam, ptr, tall } = C, c = ss(.12, .78, a), B = d.film.bones[51]; Object.assign(d.pose, { coil: 0 }); C.look.set(0, 1.5, -9); C.updateDragon(dt, t); C.rider.object.visible = true; C.rider.ride(t, { lean: .55 }); C.rider.armR.forEach((o) => { o.visible = false; });
-  const h = (x, y, z, o) => o.set(x, y, z).applyMatrix4(B.matrixWorld), G = C.glove; G.object.visible = true; G.close(c); tmp.set(.406, .202, .41); const ax = V(.03, -.05, .28).normalize(), Y = V(.55, .83, 0), Z = V().crossVectors(ax, Y).normalize(); Y.crossVectors(Z, ax); G.object.matrix.makeBasis(ax, Y, Z); G.object.quaternion.setFromRotationMatrix(G.object.matrix); G.object.position.copy(tmp).addScaledVector(Y, .012 + .07 * (1 - c)).addScaledVector(Z, .05 * (1 - c)); G.object.scale.setScalar(1.16); G.object.position.applyMatrix4(B.matrixWorld); G.object.quaternion.premultiply(B.quaternion);
+  const { d, F, P, eye, at, cam, ptr, tall } = C, c = ss(.12, .78, a); Object.assign(d.pose, { coil: 0 }); C.look.set(0, 1.5, -9); C.updateDragon(dt, t); C.rider.object.visible = true; C.rider.ride(t, { lean: .55 }); C.rider.armR.forEach((o) => { o.visible = false; });
+  const h = holdGrip(C, c);
   const k = ss(0, 1, a), q = a > .78 ? Math.exp(-(a - .78) * 26) * .004 : 0; h(mix(1.02, .96, k) + ptr.sx * .02, mix(.40, .33, k), mix(.02, .10, k), eye); h(.39, mix(.24, .225, k) + q, mix(.44, .42, k), at); cam.fov = tall ? 34 : 24; cam.near = .02; cam.up.set(.16, 1, 0);
   F.uMacro.value = 1; F.uEye.value = 1; F.uPearl.value = .5; F.uHot.value = 0; F.uLit.value = 0; h(1.1, 1.1, -.35, tmp); C.key.position.copy(tmp); h(.4, .2, .42, tmp); C.key.target.position.copy(tmp); C.key.color.set('#a8c6ff'); C.key.intensity = 13; C.key.angle = .5; h(.1, .75, 1.35, tmp); C.rim.position.copy(tmp); h(.4, .2, .42, tmp); C.rim.target.position.copy(tmp); C.rim.color.set('#ff5a2a'); C.rim.intensity = 22; C.fill.intensity = .25; C.S.environmentIntensity = .55;
   h(.43, .25, .42, tmp); P.focus = eye.distanceTo(tmp); P.blur = 4.2; P.max = C.low ? 8 : 13; P.expo = 1.1; C.street(1, .5); C.haze(false); C.plateAt(42, 2.6, 6, .5); C.S.getObjectByName('plate').rotation.y = Math.PI;
@@ -58,6 +63,8 @@ function charge(b, t, dt, C) {
   spot(C.key, '#a8c6ff', 300, [-3.4, 5.4, -3.2], [0, .9, -1], .36); spot(C.rim, '#ff6a2c', 430, [1.8, 4.6, 6.5], [0, 1, -.5], .6); C.fill.intensity = .22; C.S.environmentIntensity = .55;
   const pz = 190, span = 2 * Math.tan(17 * Math.PI / 180) * (pz + far) / 16; C.plateAt(pz, span * .62, span * .62 * 1.50, .85); C.haze(true); C.hazeCol([.30, .085, .06], [.55, .14, .07], [.9, .25, .10], 1); C.fire(1, 1, true); stage.eu.uOn.value = .8; stage.eu.uRun.value = 1; stage.ru.uSmear.value = .9;
   P.focus = mix(far + 1.2 - 1.3, far + 1.2 - 1.75, near); P.blur = mix(7, 2.6, ss(0, .8, b)); P.expo = mix(.95, 1.0, near); P.rayAmt = .03; P.rayCol.setRGB(1, .40, .16); P.rush = C.calm ? 0 : .05 * near; P.flash = .9 * (1 - ss(0, .045, b)); C.rider.object.visible = true; C.rider.ride(t); C.sun.set(0, 1.5, 60);
+  // both tyres throw sparks
+  C.sparks.visible = true; const s = C.su; s.uOn.value = .9; d.anchors.wheelF.getWorldPosition(s.uO.value[0]).setY(.02); d.anchors.wheelR.getWorldPosition(s.uO.value[1]).setY(.02); s.uO.value[2].copy(s.uO.value[0]); s.uV.value.set(0, 1.1, 5); s.uS.value = 1.5; s.uW.value = 1.5; s.uL.value = .9;
 }
 // 7. The lens is lying on the road. A claw comes down in front of it.
 function claw(a, t, dt, C) {
