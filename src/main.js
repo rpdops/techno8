@@ -1,4 +1,5 @@
 // TECHNO8. Scroll is the throttle: the page's position IS the place on the road. Nothing plays by itself.
+//   0 and 1 are the film (src/film/, nine shots) on its own canvas. If it can't load, or with ?nofilm, the older opening below plays instead:
 //   0 top: the dragon is wound round the mark   1 slide: it launches, writes テクノベイト across TECHNOVATE and stops side-on
 //   2 away: off down the road                   3.. stops: one torii gate each                              last: your poster
 import * as THREE from 'three';
@@ -38,6 +39,12 @@ async function boot() {
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(35, 1, .1, 900);
   const road = createRoad({ reflect: !low, size: 720 }), city = createCity(STOPS, low), gates = createGates(STOPS), title = createTitle(), rider = createRider(), dragon = createDragon({ quality: low ? 'low' : 'high' });
   scene.add(road.group, city.group, gates.group, title.group, dragon.object, rider.object);
+
+  // ---- the film that opens the site. It needs a taller page than the old opening: one screen of scroll is about one shot
+  let film = null, filmAt = null, live = false, fdpr = 1;
+  if (!Q.has('nofilm')) { const cv = document.createElement('canvas'); cv.id = 'film'; cv.setAttribute('aria-hidden', 'true'); document.getElementById('view').after(cv);
+    try { const [F, L] = await Promise.all([import('./film/film.js'), import('./film/shots.js')]), A = L.SHOTS.slice(0, 3).reduce((a, q) => a + q[0], 0); film = await F.createFilm(cv, { low, calm, words: innerWidth > innerHeight ? 1 : 0, titleSource: title }); filmAt = (st) => L.filmAt((st < 1 ? st * A : A + (st - 1) * (L.LENGTH - A)) / L.LENGTH); page.secs[0].style.height = `calc(${A * 100} * 1dvh)`; page.secs[1].style.height = `calc(${(L.LENGTH - A) * 100} * 1dvh)`; }
+    catch (e) { console.warn('The film could not start, playing the older opening.', e); film = null; cv.remove(); } }
 
   // ---- the mark, standing on the road: dark lacquer with a hot edge, 3.3 m tall
   const shape = new SVGLoader().parse(`<svg xmlns="http://www.w3.org/2000/svg"><path d="${MARK}"/></svg>`).paths[0].toShapes(true), k = 3.3 / 854;
@@ -84,7 +91,7 @@ async function boot() {
   cv.addEventListener('contextmenu', (e) => e.pointerType === 'touch' && e.preventDefault());
 
   const post = createPost(renderer, scene, camera, { low }); let W = 1, H = 1, tall = false, dpr = 1;
-  function resize() { W = innerWidth; H = innerHeight; tall = W / H < 1; dpr = Math.min(devicePixelRatio, low ? 1.25 : 1.75); renderer.setPixelRatio(dpr); renderer.setSize(W, H, false); post.size(W, H, dpr); page.measure(); }
+  function resize() { W = innerWidth; H = innerHeight; tall = W / H < 1; dpr = Math.min(devicePixelRatio, low ? 1.25 : 1.75); renderer.setPixelRatio(dpr); renderer.setSize(W, H, false); post.size(W, H, dpr); if (film) { fdpr = Math.min(devicePixelRatio, low ? 1.25 : 1.5); film.size(W, H, fdpr); } page.measure(); }
   addEventListener('resize', resize); resize();
   const lensFor = (fov, wide) => tall ? Math.min(100, 2 * Math.atan(Math.tan(fov * Math.PI / 360) * Math.max(1, wide / (W / H))) * 180 / Math.PI) : fov;
 
@@ -109,7 +116,8 @@ async function boot() {
   const rimBase = LIGHT.uRimCol.value.clone(), rimT = new THREE.Color();
   function frame(dt, t, jump) {
     const target = page.story(); S.st = jump ? target : damp(S.st, target, calm ? 30 : 4.2, dt); if (Math.abs(S.st - target) < 1e-5) S.st = target;
-    const st = S.st; page.show(st); prev.copy(bike.pos); place(st);
+    page.show(S.st); const st = film && S.st >= 2 && S.st < 3 ? 2.22 + (S.st - 2) * .78 : S.st;      // the film has already shown the title: come in as the dragon pulls away
+    prev.copy(bike.pos); place(st);
     const v = jump ? 0 : bike.pos.distanceTo(prev) / Math.max(dt, .004); S.v = damp(S.v, v, 8, dt);
     S.speed = damp(S.speed, clamp(S.v / 42), 5, dt); S.idle = S.v > .6 ? 0 : S.idle + dt;
     S.px = damp(S.px, pointer.x, 5, dt); S.py = damp(S.py, pointer.y, 5, dt);
@@ -156,7 +164,14 @@ async function boot() {
   }
   const f2 = {};
   renderer.info.autoReset = false;
-  const draw = () => { renderer.info.reset(); road.mirror(renderer, scene, camera, [title.group]); post.render(); };
+  /** one step of whatever is on screen: the film up to story 2, the road after it */
+  function step(dt, t, jump) {
+    if (film) { const target = page.story(), next = jump ? target : damp(S.st, target, calm ? 30 : 4.2, dt);
+      if (next < 2) { S.st = Math.abs(next - target) < 1e-5 ? target : next; page.show(S.st); S.px = damp(S.px, pointer.x, 5, dt); S.py = damp(S.py, pointer.y, 5, dt); film.frame(filmAt(S.st), dt, t, { sx: S.px, sy: S.py }, jump || !live); if (!live) { live = true; document.body.classList.add('film'); } hint.textContent = 'Scroll to wake it'; hint.style.opacity = S.st < .1 ? 1 : 0; return; }
+      if (live) { live = false; document.body.classList.remove('film'); jump = true; } }
+    frame(dt, t, jump);
+  }
+  const draw = () => { if (live) return film.draw(); renderer.info.reset(); road.mirror(renderer, scene, camera, [title.group]); post.render(); };
 
   // ---- the poster: the parked dragon and the rider on an empty road, from above, as a tall picture
   const shade = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, vertexShader: 'varying vec2 v; void main(){ v = uv * 2. - 1.; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: 'varying vec2 v; void main(){ float d = 1. - smoothstep(.25, 1., length(v)); gl_FragColor = vec4(.012, .010, .028, d * .78); }' });   // the dark under the wheels and the boots
@@ -177,19 +192,19 @@ async function boot() {
   if (Q.has('at')) { scrollTo(0, page.yOf(+Q.get('at'))); }
   if (location.hash) document.querySelector(location.hash)?.scrollIntoView();
   const t0 = Q.has('t') ? +Q.get('t') : 0; let last = performance.now(), t = t0;
-  frame(.016, t, true); if (Q.has('at')) { for (let i = 0; i < 40; i++) frame(1 / 30, t += 1 / 30, true); } if (Q.has('ev')) document.querySelector(`[data-ev="${Q.get('ev')}"]`)?.click();
-  renderer.compile(scene, camera); draw();
+  if (film) film.rehearse(); frame(.016, t, true); renderer.compile(scene, camera); draw(); step(.016, t, true); if (Q.has('at')) { for (let i = 0; i < 40; i++) step(1 / 30, t += 1 / 30, true); } if (Q.has('ev')) document.querySelector(`[data-ev="${Q.get('ev')}"]`)?.click();
+  draw();
   let slow = 0, n = 0, acc = 0;
   renderer.setAnimationLoop((now) => {
     if (document.hidden) { last = now; return; } const dt = Math.min(.05, (now - last) / 1000); last = now; t += dt;
     if (Q.has('speed')) S.speed = +Q.get('speed');
-    frame(dt, t, false); draw();
+    step(dt, t, false); draw();
     if (!poster.done && S.st > iEnd - .6) poster.shoot();
     // steps down by itself on a machine that can't keep up
-    acc += dt; if (++n === 60) { if (acc > 60 / 40) { if (++slow === 2 && dpr > 1) { dpr = Math.max(1, dpr * .75); renderer.setPixelRatio(dpr); renderer.setSize(W, H, false); post.size(W, H, dpr); slow = 0; } } else slow = 0; n = 0; acc = 0; }
+    acc += dt; if (++n === 60) { if (acc > 60 / 40) { if (++slow === 2 && live && fdpr > .8) { fdpr = Math.max(.8, fdpr * .8); film.size(W, H, fdpr); slow = 0; } else if (slow === 2 && !live && dpr > 1) { dpr = Math.max(1, dpr * .75); renderer.setPixelRatio(dpr); renderer.setSize(W, H, false); post.size(W, H, dpr); slow = 0; } } else slow = 0; n = 0; acc = 0; }
   });
-  window.__bench = (n = 40) => { const gl = renderer.getContext(), px = new Uint8Array(4); draw(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); const a = performance.now(); for (let i = 0; i < n; i++) { frame(.016, t += .016, false); draw(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); } return +((performance.now() - a) / n).toFixed(2); };
-  window.__info = () => ({ st: +S.st.toFixed(3), d: +bike.d.toFixed(1), calls: renderer.info.render.calls, tris: renderer.info.render.triangles, dpr });
+  window.__bench = (n = 40) => { const gl = renderer.getContext(), px = new Uint8Array(4); draw(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); const a = performance.now(); for (let i = 0; i < n; i++) { step(.016, t += .016, false); draw(); if (live) film.finish(); else gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); } return +((performance.now() - a) / n).toFixed(2); };
+  window.__info = () => live ? { st: +S.st.toFixed(3), shot: +filmAt(S.st).toFixed(2), ...film.info() } : ({ st: +S.st.toFixed(3), d: +bike.d.toFixed(1), calls: renderer.info.render.calls, tris: renderer.info.render.triangles, dpr });
   // jump links ride there instead of teleporting
   document.addEventListener('click', (e) => { const a = e.target.closest('a[href^="#"]'); if (!a) return; e.preventDefault(); const i = page.index(a.hash.slice(1)); scrollTo({ top: i <= 0 ? 0 : page.yOf(i + .25), behavior: calm ? 'auto' : 'smooth' }); });
   document.getElementById('load').classList.add('off'); window.__ready = true;
