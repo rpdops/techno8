@@ -33,6 +33,8 @@ Later, not built: everyone who registers becomes a light in the pack behind the 
 | `tools/shot.mjs` | Screenshots in one browser that always closes: `node tools/shot.mjs out.jpg "/?at=1.85" "/?at=5.25" --w=1280 --h=720`, `--touch=1` for phones, `--bench=1` for milliseconds per frame |
 | `tools/check.mjs` | Uses the site like a visitor, desktop then phone, and lists what broke. Run before handing over |
 | `tools/posters.mjs` | `node tools/posters.mjs Name Name` puts posters side by side in `tools/out/posters.jpg` |
+| `film.html`, `src/film/` | **Film test** (painted film look, chosen 1 January 2027): shots 5 and 6 only, waiting for approval. `skin.js` the sculpted dragon on the old skeleton, `stage.js` street, road, fire, `lens.js` focus, glow, brushwork, grain, `main.js` the two shots. `/film.html?at=0..2&hold` |
+| `tools/film/` | How the film assets are made, with Blender and no window: `export.mjs`, then through `b.sh`: `sculpt.py`, `paint.py color|normal|orm|ao 2048 8`, `pack.py`; `signs.mjs`, `city.py 1600`, `plate.py`, `asphalt.py`. One Blender at a time (two ran out of graphics memory). `check.mjs` tests the page |
 
 `?at=5.25` opens at a story position (0 hero, 1 slide, 2 away, 3 countdown, 4 to 9 districts, 10 schedule, 11 Pronight, 12 poster). `&noui` hides the words, `&low` forces the phone version, `&ev=turbo` opens an event.
 
